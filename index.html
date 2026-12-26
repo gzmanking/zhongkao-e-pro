@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>正式版验证</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050505;color:#e5e7eb;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+body{display:flex;align-items:center;justify-content:center;padding:28px 22px}
+.box{width:min(360px,100%);text-align:center}
+.lock{width:46px;height:46px;border:1px solid #333;border-radius:14px;margin:0 auto 22px;
+  display:flex;align-items:center;justify-content:center;color:#9ca3af;font-size:22px}
+h1{font-size:18px;font-weight:700;margin:0 0 18px;color:#f3f4f6;letter-spacing:.04em}
+input{width:100%;height:48px;border:1px solid #2f2f33;border-radius:10px;background:#0d0d10;
+  color:#f9fafb;padding:0 14px;font-size:15px;letter-spacing:.12em;font-weight:700;outline:none;text-align:center;text-transform:uppercase}
+input:focus{border-color:#6b7280;box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+button{width:100%;height:46px;margin-top:12px;border:0;border-radius:10px;background:#f3f4f6;color:#111827;
+  font-size:15px;font-weight:800;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+.msg{min-height:20px;margin-top:12px;font-size:13px;line-height:1.55;color:#f87171;display:none}
+.msg.show{display:block}
+.tip{margin-top:26px;color:#6b7280;font-size:12px;line-height:1.8}
+.tip b{color:#9ca3af;font-weight:600}
+.paid{display:none;margin-bottom:18px;padding:10px 12px;border:1px solid #3a2a16;background:#17110a;
+  color:#d6a65c;border-radius:10px;font-size:12.5px;line-height:1.7;text-align:left}
+.paid.show{display:block}
+.device{margin-top:14px;color:#4b5563;font-size:11px;word-break:break-all}
+</style>
+</head>
+<body>
+  <main class="box">
+    <div class="lock">🔒</div>
+    <h1>请输入开通码进入正式版</h1>
+    <div class="paid" id="paidTip">付款完成后需客服核对到账并发放开通码。若已收到码，请直接输入；未收到请联系微信 <b>GZ_Man_Don</b>。</div>
+    <form id="form" autocomplete="off">
+      <input id="code" placeholder="E-XXXX-XXXX-XXXX" maxlength="24" autocapitalize="characters" spellcheck="false">
+      <button id="submit" type="submit">进入</button>
+      <div class="msg" id="msg"></div>
+    </form>
+    <div class="tip">开通码仅限本人使用，请勿转发。<br>换设备、丢码或到期问题联系客服 <b>GZ_Man_Don</b>。</div>
+    <div class="device" id="device"></div>
+  </main>
+<script>
+(function(){
+  "use strict";
+  var KEYS=[{"h":"2c501b0416d93650c10115cc899c622391d5a2d82aa55fe2cf50864de78b49a6","off":true,"exp":null},{"h":"1d960184456b81403212eb91a4b3f85ced1f1562f21ef8e8db62815b5a4798bc","off":false,"exp":null}];
+  var LS_KEY="e301_license_v1";
+  var DEVICE_KEY="e301_device_id_v1";
+  var form=document.getElementById("form");
+  var input=document.getElementById("code");
+  var btn=document.getElementById("submit");
+  var msg=document.getElementById("msg");
+  var paidTip=document.getElementById("paidTip");
+  var deviceBox=document.getElementById("device");
+
+  if(/[?&](paid|just_paid|payment)=1/.test(location.search)) paidTip.classList.add("show");
+  function uuid(){
+    if(window.crypto&&crypto.randomUUID) return crypto.randomUUID();
+    return "dev-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12);
+  }
+  function deviceId(){
+    var id="";
+    try{id=localStorage.getItem(DEVICE_KEY)||""}catch(e){}
+    if(!id){id=uuid();try{localStorage.setItem(DEVICE_KEY,id)}catch(e){}}
+    return id;
+  }
+  function norm(v){return String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
+  function sha256(text){
+    return crypto.subtle.digest("SHA-256",new TextEncoder().encode(text)).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf),function(b){return ("00"+b.toString(16)).slice(-2)}).join("");
+    });
+  }
+  function saved(){try{return JSON.parse(localStorage.getItem(LS_KEY)||"null")}catch(e){return null}}
+  function valid(h){
+    var hit=null;
+    for(var i=0;i<KEYS.length;i++) if(KEYS[i].h===h){hit=KEYS[i];break}
+    if(!hit) return {ok:false,text:"开通码不正确，请核对后重新输入；如确认无误，请联系客服。"};
+    if(hit.off) return {ok:false,text:"该开通码已停用，请联系客服 GZ_Man_Don。"};
+    if(hit.exp){
+      var exp=new Date(hit.exp+"T23:59:59+08:00");
+      if(!isNaN(exp.getTime())&&Date.now()>exp.getTime()) return {ok:false,text:"该开通码已到期，请联系客服续期。"};
+    }
+    return {ok:true};
+  }
+  function showError(t){msg.textContent=t;msg.classList.add("show")}
+  function clearError(){msg.classList.remove("show");msg.textContent=""}
+  function goApp(){location.replace("home.html")}
+
+  deviceBox.textContent="本机识别号："+deviceId().slice(0,18)+"…";
+  var old=saved();
+  if(old&&old.h&&valid(old.h).ok){goApp();return}
+  setTimeout(function(){try{input.focus()}catch(e){}},60);
+
+  form.addEventListener("submit",function(e){
+    e.preventDefault();clearError();
+    var code=norm(input.value);
+    if(code.length<12){showError("请输入完整开通码，格式类似 E-XXXX-XXXX-XXXX。");return}
+    btn.disabled=true;btn.textContent="核验中…";
+    sha256(code).then(function(h){
+      var v=valid(h);
+      if(!v.ok){showError(v.text);input.select();return}
+      var now=new Date().toISOString();
+      var prev=saved()||{};
+      try{
+        localStorage.setItem(LS_KEY,JSON.stringify({
+          h:h,prefix:code.slice(0,6),deviceId:deviceId(),
+          firstActivatedAt:prev.firstActivatedAt||now,
+          lastLoginAt:now,mode:"entry-local-hash"
+        }));
+      }catch(err){showError("浏览器存储不可用，请关闭隐私模式或更换浏览器。");return}
+      goApp();
+    }).catch(function(){
+      showError("当前浏览器无法完成核验，请使用最新版 Chrome/Edge/Safari。");
+    }).finally(function(){btn.disabled=false;btn.textContent="进入"});
+  });
+})();
+</script>
+</body>
+</html>
